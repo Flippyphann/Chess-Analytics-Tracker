@@ -6,7 +6,7 @@ is_improvement, is_blunder, is_worsening, is_capture, is_check, is_castle, is_pr
 
 
 STOCKFISH_PATH = "/opt/homebrew/bin/stockfish"
-
+MATE_SCORE = 10000
 
 # Starts the Stockfish engine.
 def create_engine():
@@ -20,7 +20,10 @@ def analyze_position(engine: chess.engine.SimpleEngine, board: chess.Board, pers
         score = chess.engine.PovScore(chess.engine.Mate(-1), board.turn)
         return {
             "best_move": None,
-            "evaluation": score.pov(perspective),
+            "evaluation": {
+                "type": "mate",
+                "value": score.pov(perspective).mate()
+            },
             "top_3_moves": [],
             "top_5_moves": []
         }
@@ -29,7 +32,10 @@ def analyze_position(engine: chess.engine.SimpleEngine, board: chess.Board, pers
         score = chess.engine.PovScore(chess.engine.Cp(0), chess.WHITE)
         return {
             "best_move": None,
-            "evaluation": score.pov(perspective),
+            "evaluation": {
+                "type": "cp",
+                "value": 0
+            },
             "top_3_moves": [],
             "top_5_moves": []
         }
@@ -46,12 +52,44 @@ def analyze_position(engine: chess.engine.SimpleEngine, board: chess.Board, pers
     if not top_moves:
         raise RuntimeError("Stockfish returned no candidate moves.")
 
+    score = results[0]["score"].pov(perspective)
+
+    if score.is_mate():
+        evaluation = {
+            "type": "mate",
+            "value": score.mate()
+        }
+    else:
+        evaluation = {
+            "type": "cp",
+            "value": score.score()
+        }
+
     return {
         "best_move": top_moves[0],
-        "evaluation": results[0]["score"].pov(perspective),
+        "evaluation": evaluation,
         "top_3_moves": top_moves[:3],
         "top_5_moves": top_moves[:5]
     }
+
+# Converts an given evaluation into a numerical value for comparison.
+def get_evaluation_score(evaluation: dict) -> int:
+    if evaluation["type"] == "mate":
+        return MATE_SCORE if evaluation["value"] > 0 else -MATE_SCORE
+
+    return evaluation["value"]
+
+# Formats an evaluation for display.
+def format_evaluation(evaluation: dict) -> str:
+    if evaluation["type"] == "mate":
+        mate_distance = evaluation["value"]
+
+        if mate_distance > 0:
+            return f"M{mate_distance}"
+
+        return f"-M{abs(mate_distance)}"
+
+    return f"{evaluation['value'] / 100:.2f}"
 
 # Analyzes every move in a game.
 def analyze_game(engine, game: Game):
@@ -124,8 +162,8 @@ def analyze_game(engine, game: Game):
 
         # Calculates how much the evaluation changed, in pawns.
         evaluation_change = (
-            result_after["evaluation"].score(mate_score = 100000)
-            - result_before["evaluation"].score(mate_score = 100000)
+            get_evaluation_score(result_after["evaluation"])
+            - get_evaluation_score(result_before["evaluation"])
         ) / 100
 
         # Gets how much the player's position worsened.
