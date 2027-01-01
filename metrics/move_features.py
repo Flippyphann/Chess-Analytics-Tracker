@@ -68,7 +68,7 @@ def is_castle(board: chess.Board, move: str) -> bool:
 def is_promotion(board: chess.Board, move: str) -> bool:
     played_move = board.parse_san(move)
 
-    return board.is_promotion(played_move)
+    return played_move.promotion is not None
 
 # Checks if the current position is stalemate
 def is_stalemate(board: chess.Board) -> bool:
